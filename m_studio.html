@@ -1,0 +1,102 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M_studio — учёт</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#eef1f3;--card:#fff;--tx:#14202b;--mu:#637381;--ac:#0b6e78;--bd:#d6dde3}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19222b;--tx:#e6edf2;--mu:#8b9aa7;--ac:#3fb8c4;--bd:#2a3642;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+nav{display:flex;overflow-x:auto;gap:6px;padding:10px;background:var(--card);border-bottom:2px solid var(--ac);position:sticky;top:0;z-index:2}
+main{max-width:860px;margin:auto;padding:12px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:10px}
+button{background:var(--ac);color:#fff;border:0;border-radius:6px;padding:8px 12px;font:inherit;cursor:pointer;white-space:nowrap}
+button.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--tx);width:100%}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.r>*{flex:1;min-width:110px}.r>button,.r>.x{flex:0}
+.m{color:var(--mu);font-size:13px}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.k b{display:block;font-size:22px}
+.bar{height:8px;background:var(--bd);border-radius:4px;margin:6px 0}.bar i{display:block;height:100%;background:var(--ac);border-radius:4px}
+dialog{border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);width:min(580px,96vw)}
+dialog>*{margin-bottom:8px}summary{cursor:pointer}
+</style></head><body><nav></nav><main></main><dialog id="dl"></dialog>
+<script>
+// ВСТАВЬ СВОИ ДАННЫЕ ИЗ SUPABASE (Project Settings → API)
+const SB_URL='https://xqtitltpqopyfgnexilc.supabase.co', SB_KEY='sb_publishable_xiPN60F7c19KrzfsLojG3A_7ncaboVp';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+let D={},tab='jobs',J,cq='';
+const $=s=>document.querySelector(s),n=v=>+v||0,f=v=>(Math.round(v*100)/100).toLocaleString('ru');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const mon=d=>(d||'').slice(0,7);let fd=today(),rm=mon(today());
+const BASE=[{title:'Выручка за месяц',type:'revenue'},{title:'Чистая прибыль за месяц',type:'profit'},{title:'Машин за месяц',type:'cars'}];
+
+async function load(){let all=[],i=0;
+ for(;;){const{data,error}=await sb.from('records').select('*').range(i,i+999);if(error)return alert(error.message);all.push(...data);if(data.length<1000)break;i+=1000}
+ D={client:[],service:[],job:[],expense:[],goal:[]};all.forEach(r=>D[r.kind]?.push({id:r.id,...r.data}));
+ if(!D.goal.length){for(const g of BASE)await save('goal',{...g,target:0,on:false});return load()}
+ render()}
+async function save(kind,o){const{id,...data}=o;const{error}=await(id?sb.from('records').update({data}).eq('id',id):sb.from('records').insert({kind,data}));if(error)alert(error.message)}
+async function del(id){if(confirm('Удалить?')){await sb.from('records').delete().eq('id',id);load()}}
+async function upd(k,id,fl,v){const o=D[k].find(x=>x.id==id);o[fl]=v;await save(k,o)}
+const jt=j=>{const p=j.items.reduce((s,i)=>s+n(i.price),0)-n(j.disc),c=j.items.reduce((s,i)=>s+n(i.cost),0);return{p,c}};
+function stats(m){const js=D.job.filter(j=>j.done&&mon(j.date)==m);let p=0,c=0;js.forEach(j=>{const t=jt(j);p+=t.p;c+=t.c});
+ const ex=D.expense.filter(e=>mon(e.date)==m).reduce((s,e)=>s+n(e.amount),0);return{p,c,ex,pr:p-c-ex,cars:js.length,js}}
+const cname=id=>D.client.find(c=>c.id==id)?.name||'—';
+const monthPick=()=>`<input type="month" value="${rm}" onchange="rm=this.value;render()" style="margin-bottom:10px">`;
+
+const V={
+jobs:()=>{const js=D.job.filter(j=>j.date>=fd).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ return `<div class="r" style="margin-bottom:10px"><input type="date" value="${fd}" onchange="fd=this.value;render()"><button onclick="jobForm()">Новая запись</button></div>`+
+ (js.map(j=>`<div class="c"><div class="r"><div><b>${j.date} ${esc(j.time)}</b> — ${esc(cname(j.client))}<div class="m">${j.items.map(i=>esc(i.name)).join(', ')}</div></div><b class="x">${f(jt(j).p)}</b></div>
+ <div class="r" style="margin-top:6px"><label><input type="checkbox" style="width:auto" ${j.done?'checked':''} onchange="toggleDone('${j.id}',this.checked)"> выполнено</label><button class="g" onclick="jobForm('${j.id}')">Изменить</button><button class="g" onclick="del('${j.id}')">Удалить</button></div></div>`).join('')||'<p class="m">С этой даты записей нет. Добавь первую.</p>')},
+clients:()=>{const q=cq.toLowerCase();
+ return `<div class="c"><div class="r"><input id="cn" placeholder="Имя"><input id="cp" placeholder="Телефон"><input id="cc" placeholder="Авто"></div><div class="r" style="margin-top:8px"><input id="cx" placeholder="Заметка"><button onclick="addClient()">Добавить клиента</button></div></div>
+ <input placeholder="Поиск по имени, телефону, авто" value="${esc(cq)}" onchange="cq=this.value;render()" style="margin-bottom:10px">`+
+ D.client.filter(c=>(c.name+c.phone+c.car).toLowerCase().includes(q)).map(c=>{const h=D.job.filter(j=>j.client==c.id).sort((a,b)=>b.date.localeCompare(a.date)),dn=h.filter(j=>j.done);
+ return `<div class="c"><details><summary><b>${esc(c.name)}</b> ${esc(c.phone)} ${esc(c.car)} <span class="m">визитов ${dn.length}, на сумму ${f(dn.reduce((s,j)=>s+jt(j).p,0))}</span></summary>
+ <p class="m">${esc(c.note)}</p>${h.map(j=>`<div class="m">${j.date}: ${j.items.map(i=>esc(i.name)).join(', ')} — ${f(jt(j).p)}${j.done?'':' (запись)'}</div>`).join('')}
+ <div class="r" style="margin-top:8px"><button class="g" onclick="editClient('${c.id}')">Изменить</button><button class="g" onclick="del('${c.id}')">Удалить</button></div></details></div>`}).join('')},
+services:()=>`<div class="c"><div class="r m"><span>Услуга</span><span>Базовая цена</span><span>Себестоимость</span><span class="x" style="min-width:40px"></span></div>`+
+ D.service.map(s=>`<div class="r" style="margin-top:6px"><input value="${esc(s.name)}" onchange="upd('service','${s.id}','name',this.value)"><input type="number" value="${s.price}" onchange="upd('service','${s.id}','price',+this.value)"><input type="number" value="${s.cost}" onchange="upd('service','${s.id}','cost',+this.value)"><button class="g" onclick="del('${s.id}')">✕</button></div>`).join('')+
+ `<button style="margin-top:10px" onclick="save('service',{name:'Новая услуга',price:0,cost:0}).then(load)">Добавить услугу</button></div>`,
+expenses:()=>{const cats=[...new Set(['Аренда','Химия и материалы','Коммуналка','Реклама','Оборудование',...D.expense.map(e=>e.cat)])],ex=D.expense.filter(e=>mon(e.date)==rm).sort((a,b)=>b.date.localeCompare(a.date));
+ return `<div class="c"><div class="r"><input type="date" id="ed" value="${today()}"><input id="ec" list="cl" placeholder="Категория"><datalist id="cl">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist><input type="number" id="ea" placeholder="Сумма"></div>
+ <div class="r" style="margin-top:8px"><input id="en" placeholder="Комментарий"><button onclick="addExp()">Добавить расход</button></div></div>${monthPick()}`+
+ (ex.map(e=>`<div class="c r"><span>${e.date}</span><span>${esc(e.cat)}</span><b>${f(e.amount)}</b><span class="m">${esc(e.note)}</span><button class="g" onclick="del('${e.id}')">✕</button></div>`).join('')||'<p class="m">В этом месяце расходов нет</p>')},
+report:()=>{const s=stats(rm),cat={},sv={};D.expense.filter(e=>mon(e.date)==rm).forEach(e=>cat[e.cat]=(cat[e.cat]||0)+n(e.amount));
+ s.js.forEach(j=>j.items.forEach(i=>{const o=sv[i.name]||(sv[i.name]={k:0,p:0});o.k++;o.p+=n(i.price)}));
+ const list=o=>Object.entries(o).sort((a,b)=>(b[1].p??b[1])-(a[1].p??a[1])).map(([k,v])=>`<div class="r"><span>${esc(k)}${v.k?' ×'+v.k:''}</span><b class="x">${f(v.p??v)}</b></div>`).join('')||'<p class="m">Пусто</p>';
+ let hist='';for(let i=5;i>=0;i--){const d=new Date(rm+'-01');d.setMonth(d.getMonth()-i);const m=d.toISOString().slice(0,7),t=stats(m);hist+=`<div class="r"><span>${m}</span><span>выручка ${f(t.p)}</span><b class="x">прибыль ${f(t.pr)}</b></div>`}
+ return monthPick()+`<div class="k">${[['Выручка',s.p],['Себестоимость',s.c],['Расходы',s.ex],['Чистая прибыль',s.pr],['Машин',s.cars],['Средний чек',s.cars?s.p/s.cars:0]].map(([l,v])=>`<div class="c"><span class="m">${l}</span><b>${f(v)}</b></div>`).join('')}</div>
+ <div class="c"><h3>Расходы по категориям</h3>${list(cat)}</div><div class="c"><h3>Услуги за месяц</h3>${list(sv)}</div><div class="c"><h3>Последние 6 месяцев</h3>${hist}</div>`},
+goals:()=>{const s=stats(mon(today())),cur={revenue:s.p,profit:s.pr,cars:s.cars};
+ return `<p class="m">Месячные цели считаются по текущему месяцу. Свои цели — пополняй «Накоплено» вручную.</p>`+D.goal.map(g=>{const cu=g.type=='custom',v=cu?n(g.saved):cur[g.type],pc=g.target?Math.min(100,v/g.target*100):0;
+ return `<div class="c"><div class="r"><b>${esc(g.title)}</b>${cu?`<button class="g" onclick="del('${g.id}')">✕</button>`:`<label class="x" style="white-space:nowrap"><input type="checkbox" style="width:auto" ${g.on?'checked':''} onchange="upd('goal','${g.id}','on',this.checked).then(render)"> включена</label>`}</div>
+ ${g.on||cu?`<div class="r m" style="margin-top:6px"><label>Цель<input type="number" value="${g.target}" onchange="upd('goal','${g.id}','target',+this.value).then(render)"></label>${cu?`<label>Накоплено<input type="number" value="${n(g.saved)}" onchange="upd('goal','${g.id}','saved',+this.value).then(render)"></label>`:''}</div>
+ <div class="bar"><i style="width:${pc}%"></i></div><div class="m">${f(v)} из ${f(g.target)} (${Math.round(pc)}%)</div>`:''}</div>`}).join('')+`<button onclick="addGoal()">Добавить свою цель</button>`}};
+
+function jobForm(id){J=structuredClone(D.job.find(j=>j.id==id)||{date:fd,time:'',client:'',items:[],disc:0,done:false,note:''});drawJob()}
+function drawJob(){const t=jt(J),dl=$('#dl');dl.innerHTML=`<h3>Запись</h3>
+<select onchange="J.client=this.value"><option value="">Выбери клиента</option>${D.client.map(c=>`<option value="${c.id}" ${c.id==J.client?'selected':''}>${esc(c.name)} ${esc(c.car)}</option>`).join('')}</select>
+<div class="r"><input type="date" value="${J.date}" onchange="J.date=this.value"><input type="time" value="${J.time}" onchange="J.time=this.value"></div>
+<select onchange="addItem(this.value)"><option value="">Добавить услугу</option>${D.service.map(s=>`<option value="${s.id}">${esc(s.name)} — ${f(s.price)}</option>`).join('')}</select>
+${J.items.length?'<div class="r m"><span>Услуга</span><span>Цена</span><span>Себест.</span><span class="x" style="min-width:40px"></span></div>':''}
+${J.items.map((i,k)=>`<div class="r"><span>${esc(i.name)}</span><input type="number" value="${i.price}" onchange="J.items[${k}].price=+this.value;drawJob()"><input type="number" value="${i.cost}" onchange="J.items[${k}].cost=+this.value;drawJob()"><button class="g" onclick="J.items.splice(${k},1);drawJob()">✕</button></div>`).join('')}
+<div class="r"><label>Скидка<input type="number" value="${J.disc}" onchange="J.disc=+this.value;drawJob()"></label><label class="x" style="white-space:nowrap"><input type="checkbox" style="width:auto" ${J.done?'checked':''} onchange="J.done=this.checked"> выполнено</label></div>
+<textarea placeholder="Заметка" onchange="J.note=this.value">${esc(J.note)}</textarea>
+<p>Итого <b>${f(t.p)}</b>, себестоимость ${f(t.c)}, маржа ${f(t.p-t.c)}</p>
+<div class="r"><button onclick="saveJob()">Сохранить запись</button><button class="g" onclick="$('#dl').close()">Отмена</button></div>`;if(!dl.open)dl.showModal()}
+function addItem(id){const s=D.service.find(x=>x.id==id);if(s)J.items.push({name:s.name,price:n(s.price),cost:n(s.cost)});drawJob()}
+async function saveJob(){if(!J.client)return alert('Выбери клиента');if(!J.items.length)return alert('Добавь хотя бы одну услугу');await save('job',J);$('#dl').close();load()}
+async function toggleDone(id,v){await upd('job',id,'done',v);render()}
+async function addClient(){const o={name:$('#cn').value.trim(),phone:$('#cp').value,car:$('#cc').value,note:$('#cx').value};if(!o.name)return alert('Укажи имя');await save('client',o);load()}
+async function editClient(id){const c=D.client.find(x=>x.id==id);for(const[k,l]of[['name','Имя'],['phone','Телефон'],['car','Авто'],['note','Заметка']]){const v=prompt(l,c[k]||'');if(v===null)return;c[k]=v}await save('client',c);load()}
+async function addExp(){const o={date:$('#ed').value,cat:$('#ec').value.trim()||'Прочее',amount:n($('#ea').value),note:$('#en').value};if(!o.amount)return alert('Укажи сумму');await save('expense',o);load()}
+function addGoal(){const t=prompt('Название цели, например «Новый полировальник»');if(t)save('goal',{title:t,type:'custom',target:0,saved:0,on:true}).then(load)}
+
+const T=[['jobs','Записи'],['clients','Клиенты'],['services','Услуги'],['expenses','Расходы'],['report','Отчёты'],['goals','Цели']];
+function render(){$('nav').innerHTML=T.map(([k,l])=>`<button class="${k==tab?'':'g'}" onclick="tab='${k}';render()">${l}</button>`).join('')+`<button class="g" onclick="sb.auth.signOut().then(()=>location.reload())">Выйти</button>`;$('main').innerHTML=V[tab]()}
+async function login(){const{error}=await sb.auth.signInWithPassword({email:$('#le').value,password:$('#lp').value});error?alert('Неверный email или пароль'):load()}
+(async()=>{const{data}=await sb.auth.getSession();if(data.session)return load();
+ $('main').innerHTML=`<div class="c" style="max-width:360px;margin:40px auto"><h3>Вход в учёт студии</h3><input id="le" type="email" placeholder="Email"><input id="lp" type="password" placeholder="Пароль" style="margin-top:8px"><button style="margin-top:8px;width:100%" onclick="login()">Войти</button></div>`})();
+</script></body></html>
