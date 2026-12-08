@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>M_studio — учёт</title>
+<title>Студия — учёт</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 :root{--bg:#eef1f3;--card:#fff;--tx:#14202b;--mu:#637381;--ac:#0b6e78;--bd:#d6dde3}
@@ -35,13 +35,13 @@ async function load(){let all=[],i=0;
  D={client:[],service:[],job:[],expense:[],goal:[]};all.forEach(r=>D[r.kind]?.push({id:r.id,...r.data}));
  if(!D.goal.length){for(const g of BASE)await save('goal',{...g,target:0,on:false});return load()}
  render()}
-async function save(kind,o){const{id,...data}=o;const{error}=await(id?sb.from('records').update({data}).eq('id',id):sb.from('records').insert({kind,data}));if(error)alert(error.message)}
+async function save(kind,o){const{id,...data}=o;const{data:r,error}=await(id?sb.from('records').update({data}).eq('id',id):sb.from('records').insert({kind,data}).select('id').single());if(error)alert(error.message);return id||r?.id}
 async function del(id){if(confirm('Удалить?')){await sb.from('records').delete().eq('id',id);load()}}
 async function upd(k,id,fl,v){const o=D[k].find(x=>x.id==id);o[fl]=v;await save(k,o)}
 const jt=j=>{const p=j.items.reduce((s,i)=>s+n(i.price),0)-n(j.disc),c=j.items.reduce((s,i)=>s+n(i.cost),0);return{p,c}};
 function stats(m){const js=D.job.filter(j=>j.done&&mon(j.date)==m);let p=0,c=0;js.forEach(j=>{const t=jt(j);p+=t.p;c+=t.c});
  const ex=D.expense.filter(e=>mon(e.date)==m).reduce((s,e)=>s+n(e.amount),0);return{p,c,ex,pr:p-c-ex,cars:js.length,js}}
-const cname=id=>D.client.find(c=>c.id==id)?.name||'—';
+const cname=id=>D.client.find(c=>c.id==id)?.name||'Без клиента';
 const monthPick=()=>`<input type="month" value="${rm}" onchange="rm=this.value;render()" style="margin-bottom:10px">`;
 
 const V={
@@ -75,19 +75,25 @@ goals:()=>{const s=stats(mon(today())),cur={revenue:s.p,profit:s.pr,cars:s.cars}
  ${g.on||cu?`<div class="r m" style="margin-top:6px"><label>Цель<input type="number" value="${g.target}" onchange="upd('goal','${g.id}','target',+this.value).then(render)"></label>${cu?`<label>Накоплено<input type="number" value="${n(g.saved)}" onchange="upd('goal','${g.id}','saved',+this.value).then(render)"></label>`:''}</div>
  <div class="bar"><i style="width:${pc}%"></i></div><div class="m">${f(v)} из ${f(g.target)} (${Math.round(pc)}%)</div>`:''}</div>`}).join('')+`<button onclick="addGoal()">Добавить свою цель</button>`}};
 
-function jobForm(id){J=structuredClone(D.job.find(j=>j.id==id)||{date:fd,time:'',client:'',items:[],disc:0,done:false,note:''});drawJob()}
+const clab=c=>c.name+(c.car?' / '+c.car:'');
+function jobForm(id){J=structuredClone(D.job.find(j=>j.id==id)||{date:fd,time:'',client:'',items:[],disc:0,done:false,note:''});const c=D.client.find(x=>x.id==J.client);J.cl=c?clab(c):'';drawJob()}
 function drawJob(){const t=jt(J),dl=$('#dl');dl.innerHTML=`<h3>Запись</h3>
-<select onchange="J.client=this.value"><option value="">Выбери клиента</option>${D.client.map(c=>`<option value="${c.id}" ${c.id==J.client?'selected':''}>${esc(c.name)} ${esc(c.car)}</option>`).join('')}</select>
+<input list="cls" placeholder="Клиент: выбери, впиши нового или оставь пустым" value="${esc(J.cl)}" onchange="J.cl=this.value"><datalist id="cls">${D.client.map(c=>`<option value="${esc(clab(c))}">`).join('')}</datalist>
 <div class="r"><input type="date" value="${J.date}" onchange="J.date=this.value"><input type="time" value="${J.time}" onchange="J.time=this.value"></div>
-<select onchange="addItem(this.value)"><option value="">Добавить услугу</option>${D.service.map(s=>`<option value="${s.id}">${esc(s.name)} — ${f(s.price)}</option>`).join('')}</select>
-${J.items.length?'<div class="r m"><span>Услуга</span><span>Цена</span><span>Себест.</span><span class="x" style="min-width:40px"></span></div>':''}
+<div class="m">Отметь услуги (можно несколько):</div>
+<div style="max-height:220px;overflow:auto;border:1px solid var(--bd);border-radius:6px;padding:4px 8px">${D.service.map(s=>`<label style="display:flex;gap:8px;align-items:center;padding:5px 0"><input type="checkbox" style="width:auto" ${J.items.some(i=>i.sid==s.id)?'checked':''} onchange="tog('${s.id}',this.checked)"><span style="flex:1">${esc(s.name)}</span><span class="m">${f(s.price)}</span></label>`).join('')||'<p class="m">Каталог пуст. Добавь услуги во вкладке «Услуги» или добавь разовую ниже.</p>'}</div>
+<button class="g" onclick="addOnce()">Разовая услуга не из каталога</button>
+${J.items.length?'<div class="r m"><span>Выбрано</span><span>Цена</span><span>Себест.</span><span class="x" style="min-width:40px"></span></div>':''}
 ${J.items.map((i,k)=>`<div class="r"><span>${esc(i.name)}</span><input type="number" value="${i.price}" onchange="J.items[${k}].price=+this.value;drawJob()"><input type="number" value="${i.cost}" onchange="J.items[${k}].cost=+this.value;drawJob()"><button class="g" onclick="J.items.splice(${k},1);drawJob()">✕</button></div>`).join('')}
 <div class="r"><label>Скидка<input type="number" value="${J.disc}" onchange="J.disc=+this.value;drawJob()"></label><label class="x" style="white-space:nowrap"><input type="checkbox" style="width:auto" ${J.done?'checked':''} onchange="J.done=this.checked"> выполнено</label></div>
 <textarea placeholder="Заметка" onchange="J.note=this.value">${esc(J.note)}</textarea>
 <p>Итого <b>${f(t.p)}</b>, себестоимость ${f(t.c)}, маржа ${f(t.p-t.c)}</p>
 <div class="r"><button onclick="saveJob()">Сохранить запись</button><button class="g" onclick="$('#dl').close()">Отмена</button></div>`;if(!dl.open)dl.showModal()}
-function addItem(id){const s=D.service.find(x=>x.id==id);if(s)J.items.push({name:s.name,price:n(s.price),cost:n(s.cost)});drawJob()}
-async function saveJob(){if(!J.client)return alert('Выбери клиента');if(!J.items.length)return alert('Добавь хотя бы одну услугу');await save('job',J);$('#dl').close();load()}
+function tog(id,on){const s=D.service.find(x=>x.id==id);J.items=J.items.filter(i=>i.sid!=id);if(on&&s)J.items.push({sid:s.id,name:s.name,price:n(s.price),cost:n(s.cost)});drawJob()}
+function addOnce(){const nm=prompt('Название услуги');if(nm){J.items.push({name:nm,price:0,cost:0});drawJob()}}
+async function saveJob(){if(!J.items.length)return alert('Отметь хотя бы одну услугу');const txt=(J.cl||'').trim();
+ if(!txt)J.client='';else{const c=D.client.find(x=>clab(x)==txt||x.name==txt);J.client=c?c.id:await save('client',{name:txt,phone:'',car:'',note:''})}
+ delete J.cl;await save('job',J);$('#dl').close();load()}
 async function toggleDone(id,v){await upd('job',id,'done',v);render()}
 async function addClient(){const o={name:$('#cn').value.trim(),phone:$('#cp').value,car:$('#cc').value,note:$('#cx').value};if(!o.name)return alert('Укажи имя');await save('client',o);load()}
 async function editClient(id){const c=D.client.find(x=>x.id==id);for(const[k,l]of[['name','Имя'],['phone','Телефон'],['car','Авто'],['note','Заметка']]){const v=prompt(l,c[k]||'');if(v===null)return;c[k]=v}await save('client',c);load()}
